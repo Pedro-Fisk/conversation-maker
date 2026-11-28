@@ -334,6 +334,29 @@ function abrirPreviaTema(lesson) {
 /* MOSTRAR NO PORTAL (27/11/2026): no modelo tema a aula não vira .pptx. Ela vai para o Drive, na pasta do professor
    dentro de "Conversation Maker (portal)", em dois arquivos: o .cmjson (conteúdo + visual, é com ele que o Hub toca a
    aula de novo) e o PDF de backup (cada item do jogo em duas páginas). Quem guarda é o backend do Hub (CmPortal.js). */
+/* AS VOZES AO PUBLICAR (Pedro, 28/11/2026: "gerar mp3 ao publicar"): o que a atividade fala, pelas MESMAS regras do
+   fisk-hub scripts/series-vozes-textos.js (todo botão 🔊 data-ouvir, as palavras do Important Words que vão ao celular e
+   a frase do "ouça e escolha"). O api/vozes.py gera os mp3 com o edge-tts, uma voz para a atividade inteira, e eles
+   vão DENTRO do .cmjson (campo `vozes`): o Hub toca de lá, sem chave da Azure. */
+function textosComVoz(deck) {
+  const t = new Set();
+  deck.slides.forEach((s) => {
+    if (s.el) [].forEach.call(s.el.querySelectorAll("[data-ouvir]"), (b) => t.add(b.getAttribute("data-ouvir")));
+    (s.vocab || []).forEach((w) => t.add(w));
+    if (s.jogo && s.jogo.ouvir) t.add(s.jogo.ouvir);
+  });
+  return [...t].map((x) => String(x || "").trim()).filter(Boolean);
+}
+async function vozesDaAula(lesson, deck) {
+  const textos = textosComVoz(deck);
+  if (!textos.length) return null;
+  const r = await fetch("/api/vozes", { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ profToken: profSession.token, lingua: lesson.language === "spanish" ? "es" : "en",
+      semente: (lesson.coverTitle || "") + "|" + Date.now(), textos }) }).then((x) => x.json());
+  if (!r || !r.ok) throw new Error((r && r.error) || "as vozes não vieram");
+  return { voz: r.voz, a: r.a || {}, faltam: (r.falharam || []).length };
+}
+
 async function mostrarNoPortal(lesson, btn) {
   if (!window.FiskTema || typeof FISK_HUB_EP === "undefined") { alert("Não consegui falar com o portal. Confira a internet e tente de novo."); return; }
   if (!profSession || !profSession.token) { alert("Entre pelo Fisk Hub antes de salvar no portal."); return; }
@@ -345,12 +368,17 @@ async function mostrarNoPortal(lesson, btn) {
     const pdf = await window.FiskTema.gerarPdf(deck, (n, t) => { btn.textContent = "Montando o PDF de backup… " + n + "/" + t; });
     window.FiskTema.som = true;
     let b64 = ""; for (let i = 0; i < pdf.length; i += 32768) b64 += String.fromCharCode.apply(null, pdf.subarray(i, i + 32768));
+    btn.textContent = "Gravando as vozes…";
+    let vozes = null;
+    try { vozes = await vozesDaAula(lesson, deck); } catch (e) { console.warn("[vozes]", e); }
     btn.textContent = "Guardando no portal…";
     const r = await fetch(FISK_HUB_EP, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
       body: JSON.stringify({ action: "cmPublicar", token: profSession.token, titulo: lesson.coverTitle, nivel: lesson.coverLevel, perfil: lesson.ageLabel || "",
-        idioma: lesson.language, dados: JSON.stringify({ versao: 1, lesson: lesson, design: lesson.design || null }), pdf: btoa(b64) }) }).then((x) => x.json());
+        idioma: lesson.language, dados: JSON.stringify({ versao: 1, lesson: lesson, design: lesson.design || null, vozes: vozes ? { voz: vozes.voz, a: vozes.a } : null }), pdf: btoa(b64) }) }).then((x) => x.json());
     if (!r || !r.ok) throw new Error((r && (r.error || r.erro)) || "o portal não respondeu");
     btn.textContent = "✓ Salvo no portal: Hub › Conversação › Minhas conversações";
+    /* sem as vozes a atividade abre igual; os 🔊 que faltarem mostram o texto para o professor ler */
+    if (!vozes || vozes.faltam) alert("A atividade foi salva, mas " + (vozes ? vozes.faltam + " voz(es) não foram gravadas" : "as vozes não foram gravadas") + ". Salve de novo para tentar outra vez.");
   } catch (err) {
     window.FiskTema.som = true;
     btn.textContent = rotulo; alert("Não consegui salvar no portal: " + (err.message || err));

@@ -9,6 +9,9 @@
     },
     "api/design-preview.js": {
       "maxDuration": 30
+    },
+    "api/vozes.py": {
+      "maxDuration": 60
     }
   }
 }
