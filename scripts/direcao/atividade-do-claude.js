@@ -36,6 +36,12 @@
                                                Fluent do Hub ou arquivo da pasta ("veja a figura e diga o nome")
      "rotulos": { "coverLevel": "Avanzado", "ageLabel": "Jóvenes" }   → rótulos da capa (atividade de espanhol)
 
+   O CHAVEAMENTO (05/12/2026, a Páscoa de 2027: um torneio, doce contra doce, até sobrar um campeão):
+     "chaveamento": { "titulo": "Sweet Showdown", "pergunta": "Which one wins? Why?", "parte": 2,
+                      "itens": [ { "nome": "Brigadeiro", "img": "img/brigadeiro.jpg" }, ... ] }   (8 ou 4 itens)
+     → um slide com a chave (quartas, semis, final); o professor toca no vencedor de cada duelo. "parte": N põe o slide
+       depois da parte N da conversa; sem ela, antes do jogo. "img" é arquivo da pasta (vai embutido) ou "icone" Fluent.
+
    Uso:
      node scripts/direcao/atividade-do-claude.js prompt <pasta> --tema "..." --nivel basic --idade adults
           [--lingua english|spanish] [--visual "..."] [--jogo 6] [--tipos mc|aleatorio|fill_gap,true_false]
@@ -178,6 +184,13 @@ function midia(pasta, lesson) {
       enquete: pt.enquete ? { pergunta: pt.enquete.pergunta, opcoes: (pt.enquete.opcoes || []).map((o) => ({ texto: o.texto, icone: o.icone, img: o.img ? embute(o.img, 260) : undefined })) } : undefined,
     }));
     lesson.conversation = lesson.conversaPartes.flatMap((pt) => pt.perguntas);
+  }
+  if (m.chaveamento) {
+    const ch = m.chaveamento, its = (ch.itens || []).filter((x) => x && x.nome);
+    if (its.length !== 8 && its.length !== 4) throw new Error("midia.json: o chaveamento precisa de 8 ou 4 itens (tem " + its.length + ")");
+    lesson.chaveamento = { titulo: ch.titulo ? String(ch.titulo) : undefined, pergunta: ch.pergunta ? String(ch.pergunta) : undefined,
+      parte: +ch.parte > 0 ? +ch.parte : undefined,
+      itens: its.map((x) => ({ nome: String(x.nome).slice(0, 40), img: x.img ? embute(x.img, 420, 60) : undefined, icone: x.icone ? String(x.icone) : undefined })) };
   }
   if (m.posteres) {
     lesson.posteres = {};
