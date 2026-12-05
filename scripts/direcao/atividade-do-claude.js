@@ -11,6 +11,15 @@
      pacote  junta uma ou mais pastas num arquivo só ({ cmClaude: 1, lessons: [...] }), que o Conversation Maker
              abre no botão "📂 Abrir atividade feita pelo Claude" (novo.html, só direção). De lá: ver, editar, salvar.
 
+   MÍDIA (05/12/2026, atividades de trailer): um <pasta>/midia.json opcional entra no montar:
+     { "posteres": { "capa": "poster1.jpg", "objetivos": "...", "introducao": "...", "video": "...", "avaliacao": "...",
+                     "jogo": "...", "fechamento": "..." },          (caminhos relativos à pasta; qualquer chave pode faltar)
+       "creditos": "Universal Pictures (pôsteres oficiais)",
+       "video": { "youtube": "<id>", "drive": "<id do arquivo>", "nome": "Wicked: For Good · Official Trailer" } }
+     Cada imagem é reduzida (sips do macOS, 960 px no lado maior, JPEG) e guardada UMA vez (lesson.imagens; o pôster aponta "#p1") e vai DENTRO da atividade em base64: o PDF de
+     backup e a foto dos celulares não dependem de link de fora. O .cmjson tem teto de 2 MB no backend (CmPortal.js),
+     e as vozes ainda entram no "Salvar no portal": o montar avisa acima de 1,4 MB.
+
    Uso:
      node scripts/direcao/atividade-do-claude.js prompt <pasta> --tema "..." --nivel basic --idade adults
           [--lingua english|spanish] [--visual "..."] [--jogo 6] [--tipos mc|aleatorio|fill_gap,true_false]
@@ -22,6 +31,8 @@
    Idades: preteens (Pré-adolescentes), teens (Jovens), adults (Adultos). */
 const fs = require("fs");
 const path = require("path");
+const { execFileSync } = require("child_process");
+const os = require("os");
 const gen = require("../../lesson-generation.js");
 
 function args(lista) {
@@ -109,10 +120,47 @@ async function montar(pasta) {
   lesson._videoId = null;
   if (semJogo) { lesson.semJogo = true; lesson.languageGame = []; }
   lesson._feitaPeloClaude = new Date().toISOString();
+  midia(pasta, lesson);
   const avisos = conferir(lesson, par, semJogo);
+  const tam = JSON.stringify({ cmClaude: 1, lessons: [lesson] }).length;
+  if (tam > 1.4 * 1024 * 1024) avisos.push("a atividade tem " + (tam / 1048576).toFixed(2) + " MB; com as vozes pode passar dos 2 MB do portal. Use menos pôsteres.");
   fs.writeFileSync(path.join(pasta, "atividade.json"), JSON.stringify({ cmClaude: 1, lessons: [lesson] }, null, 2));
   console.log("atividade em " + path.join(pasta, "atividade.json") + ": " + lesson.coverTitle + " · " + lesson.coverLevel + " · " + lesson.ageLabel);
   avisos.forEach((a) => console.log("⚠️  " + a));
+}
+
+/* pôsteres e trailer do <pasta>/midia.json (ver o cabeçalho) */
+const CHAVES_POSTER = ["capa", "objetivos", "introducao", "video", "avaliacao", "jogo", "fechamento"];
+function midia(pasta, lesson) {
+  const arq = path.join(pasta, "midia.json");
+  if (!fs.existsSync(arq)) return;
+  const m = JSON.parse(fs.readFileSync(arq, "utf8"));
+  const cache = {};
+  if (m.posteres) {
+    /* cada imagem vai UMA vez em lesson.imagens; o pôster de cada slide aponta para ela ("#p1") */
+    lesson.posteres = {};
+    lesson.imagens = {};
+    Object.keys(m.posteres).forEach((k) => {
+      if (!CHAVES_POSTER.includes(k)) throw new Error("midia.json: chave de pôster desconhecida \"" + k + "\" (use " + CHAVES_POSTER.join(", ") + ")");
+      const orig = path.resolve(pasta, m.posteres[k]);
+      if (!fs.existsSync(orig)) throw new Error("midia.json: não achei " + orig);
+      if (!cache[orig]) {
+        const tmp = path.join(os.tmpdir(), "cm-poster-" + process.pid + "-" + Object.keys(cache).length + ".jpg");
+        execFileSync("sips", ["-s", "format", "jpeg", "-s", "formatOptions", "72", "-Z", "960", orig, "--out", tmp], { stdio: "ignore" });
+        const id = "p" + (Object.keys(cache).length + 1);
+        lesson.imagens[id] = "data:image/jpeg;base64," + fs.readFileSync(tmp).toString("base64");
+        cache[orig] = "#" + id;
+        fs.unlinkSync(tmp);
+      }
+      lesson.posteres[k] = cache[orig];
+    });
+  }
+  if (m.creditos) lesson.creditos = String(m.creditos).slice(0, 400);
+  if (m.video && (m.video.youtube || m.video.drive)) {
+    const yt = String(m.video.youtube || "").replace(/^.*(?:v=|youtu\.be\/|embed\/|shorts\/)([\w-]{11}).*$/, "$1");
+    const dr = String(m.video.drive || "").replace(/^.*\/d\/([\w-]+).*$/, "$1");
+    lesson.video = { youtube: yt, drive: dr, nome: String(m.video.nome || ""), titulo: m.video.titulo ? String(m.video.titulo) : undefined };
+  }
 }
 
 /* o que a limpeza do servidor conserta calada (completa repetindo o último, joga fora jogo torto) vira aviso aqui */
