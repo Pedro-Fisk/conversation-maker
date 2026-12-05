@@ -859,6 +859,15 @@ text-align: left;
 white-space: nowrap;
 color: var(--black);
 }
+/* a faixa do Quadro Europeu embaixo do nível: só referência para o professor se guiar */
+.matrix-cefr{
+display: block;
+font-size: 0.68rem;
+font-weight: 700;
+color: var(--gray);
+letter-spacing: 0.03em;
+margin-top: 0.1rem;
+}
 
 .matrix td{ text-align: center; padding: 0; }
 
