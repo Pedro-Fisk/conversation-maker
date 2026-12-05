@@ -182,7 +182,9 @@ function midia(pasta, lesson) {
   if (m.video && (m.video.youtube || m.video.drive)) {
     const yt = String(m.video.youtube || "").replace(/^.*(?:v=|youtu\.be\/|embed\/|shorts\/)([\w-]{11}).*$/, "$1");
     const dr = String(m.video.drive || "").replace(/^.*\/d\/([\w-]+).*$/, "$1");
-    lesson.video = { youtube: yt, drive: dr, nome: String(m.video.nome || ""), titulo: m.video.titulo ? String(m.video.titulo) : undefined };
+    lesson.video = { youtube: yt, drive: dr, nome: String(m.video.nome || ""), titulo: m.video.titulo ? String(m.video.titulo) : undefined,
+      /* "parte": N põe o vídeo dentro da parte N da conversa (desenhista do Hub, 05/12/2026), não depois da introdução */
+      parte: +m.video.parte > 0 ? +m.video.parte : undefined };
   }
   /* ADAPTABILIDADE (Pedro, 05/12/2026: "pode ter atividades que eu não quero que tenha jogo, ou que não tenha trailer"):
      "omitir": ["objetivos", "vocabulario", "revisao", "introducao", "jogo", "avaliacao"] tira o bloco da atividade (o
