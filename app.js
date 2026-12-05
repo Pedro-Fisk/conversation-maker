@@ -385,6 +385,62 @@ async function mostrarNoPortal(lesson, btn) {
   } finally { btn.disabled = false; }
 }
 
+/* ═══ ATIVIDADE FEITA PELO CLAUDE (Pedro, 05/12/2026) ═══════════════════════════════════════════════════════════
+   A direção cria atividades com o Claude pela assinatura (skill conversation-maker-direcao), sem passar pela chave da
+   API. O arquivo traz { cmClaude: 1, lessons: [...] }, cada aula já no formato que o api/generate-lesson devolve
+   (passada pela mesma limpeza do lesson-generation.js). Aqui ela vira um lote como se tivesse sido gerada: ver os
+   slides, editar e "💾 Salvar no portal" funcionam igual. Nada é cobrado: não há geração. Só aparece para a direção
+   (o novo.html já é só dela). */
+function lerAtividadesDoClaude(textos) {
+  const aulas = [];
+  textos.forEach((t) => {
+    const j = JSON.parse(t);
+    const lista = Array.isArray(j) ? j : (j && Array.isArray(j.lessons) ? j.lessons : [j]);
+    lista.forEach((l) => {
+      if (!l || typeof l !== "object" || !l.coverTitle || !Array.isArray(l.conversation)) throw new Error("o arquivo não parece uma atividade do Conversation Maker");
+      aulas.push(l);
+    });
+  });
+  if (!aulas.length) throw new Error("o arquivo não tem nenhuma atividade");
+  const linguas = [...new Set(aulas.map((l) => l.language || "english"))];
+  if (linguas.length > 1) throw new Error("abra as atividades de inglês e as de espanhol separadas");
+  return aulas;
+}
+function abrirAtividadesDoClaude(aulas) {
+  const l0 = aulas[0];
+  batch = {
+    language: l0.language || "english",
+    videoId: l0._videoId || null,
+    params: { topic: l0._genTopic || l0.topic || l0.coverTitle, useWebSearch: false, teacherName: profSession ? profSession.name : "", extraActivity: null,
+      modelo: l0.modelo === "classico" ? "classico" : "tema", visual: null, semJogo: !!l0.semJogo, nJogo: l0.nJogo || (l0.languageGame || []).length || 6,
+      jogoTipos: l0.jogoTipos || null, design: l0.design || null, doClaude: true },
+    slots: aulas.map((l) => ({ combo: { level: l.levelKey, age: l.ageKey || l._genAgeGroup || "adults" }, versions: [l], active: 0, recreations: 0, busy: null, error: null, slideEl: null })),
+    generatingRest: false,
+    barEl: null,
+  };
+  renderBatch();
+  setStatus("📂 " + aulas.length + (aulas.length > 1 ? " atividades abertas" : " atividade aberta") + ". Confira em \"Ver slides\" e salve no portal. Nenhum crédito foi usado.");
+  results.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+(function () {
+  const bt = document.getElementById("abrirClaudeBtn"), arq = document.getElementById("abrirClaudeArq");
+  if (!bt || !arq) return;
+  bt.addEventListener("click", () => {
+    if (!profSession || !profSession.token) { setStatus("Entre pelo Fisk Hub antes de abrir a atividade.", true); return; }
+    arq.value = ""; arq.click();
+  });
+  arq.addEventListener("change", async () => {
+    const fs = [...(arq.files || [])];
+    if (!fs.length) return;
+    try {
+      abrirAtividadesDoClaude(lerAtividadesDoClaude(await Promise.all(fs.map((f) => f.text()))));
+    } catch (e) {
+      setStatus("Não consegui abrir: " + (e.message || e), true);
+    }
+  });
+})();
+window.__cmAbrirClaude = (j) => abrirAtividadesDoClaude(lerAtividadesDoClaude([typeof j === "string" ? j : JSON.stringify(j)]));
+
 /* para os testes de bancada abrirem a prévia sem gerar uma aula (não muda nada na tela) */
 window.__cmPrevia = abrirPreviaTema;
 window.__cmModelo = modeloAtual;
@@ -842,7 +898,7 @@ sections.className = "slide-list";
 
 const note = document.createElement("p");
 note.className = "edit-note";
-note.textContent = "✏️ Os blocos começam recolhidos. Clique no título de um deles (ou em \"Expandir tudo\") para revisar e corrigir o texto à vontade. As alterações entram no .pptx ao baixar. Não gostou de uma seção inteira? Use \"🔄 Gerar de novo\" para pedir só aquela parte de novo pra IA, sem mexer no resto.";
+note.textContent = lesson && lesson._feitaPeloClaude ? "✏️ Atividade feita pelo Claude. Corrija o texto à vontade nos blocos; para refazer uma parte, peça ao Claude e abra o arquivo de novo (aqui não se gasta crédito da IA)." : "✏️ Os blocos começam recolhidos. Clique no título de um deles (ou em \"Expandir tudo\") para revisar e corrigir o texto à vontade. As alterações entram no .pptx ao baixar. Não gostou de uma seção inteira? Use \"🔄 Gerar de novo\" para pedir só aquela parte de novo pra IA, sem mexer no resto.";
 sections.appendChild(note);
 
 // Cada bloco já colapsa sozinho (clique na faixa do rótulo), mas são 8 blocos
@@ -904,7 +960,8 @@ body.innerHTML = "";
 buildBody(body);
 }
 
-if (opts.sectionKey) {
+/* atividade feita pelo Claude: nada de pedir à IA pela chave da API (é o que a direção quer poupar) */
+if (opts.sectionKey && !(lesson && lesson._feitaPeloClaude)) {
 const regenBtn = document.createElement("button");
 regenBtn.type = "button";
 regenBtn.className = "btn-regen";
@@ -1539,7 +1596,7 @@ recreateBtn.className = "btn btn-ghost btn-sm btn-recreate";
 recreateBtn.textContent = "🔄 Recriar";
 recreateBtn.title = "Não gostou? A IA gera esta aula de novo levando seu feedback em conta.";
 recreateBtn.addEventListener("click", () => openRecreateModal(slot));
-foot.appendChild(recreateBtn);
+if (!lesson._feitaPeloClaude) foot.appendChild(recreateBtn);
 
 const pptxBtn = document.createElement("button");
 pptxBtn.type = "button";
