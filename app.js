@@ -508,11 +508,14 @@ const AGE_COLS = [
 
 const LEVELS_BY_LANG = {
 english: [
-{ key: "real_beginners", label: "Real Beginners" },
-{ key: "teens", label: "Teens", onlyAge: "preteens" },
-{ key: "basic", label: "Basic" },
-{ key: "intermediate", label: "Intermediate" },
-{ key: "advanced", label: "Advanced" },
+// cefr: só uma PRATELEIRA para o professor se guiar (Pedro, 05/12/2026), não regra pedagógica: a conversa costuma
+// ficar abaixo do que o quadro pediria (o avançado daqui fala, em geral, como B1). O pedido à IA tem as faixas
+// dele em lesson-generation.js, e elas NÃO saem daqui.
+{ key: "real_beginners", label: "Real Beginners", cefr: "Pré-A1" },
+{ key: "teens", label: "Teens", onlyAge: "preteens", cefr: "A1" },
+{ key: "basic", label: "Basic", cefr: "A1/A2" },
+{ key: "intermediate", label: "Intermediate", cefr: "B1/B2" },
+{ key: "advanced", label: "Advanced", cefr: "B2/C1" },
 ],
 spanish: [
 { key: "spanish_basic", label: "Básico" },
@@ -591,6 +594,13 @@ const tr = document.createElement("tr");
 const th = document.createElement("th");
 th.scope = "row";
 th.textContent = (CARA_NOVA ? EMOJI_NIVEL[level.key] || "" : "") + level.label;
+if (level.cefr) {
+const cefr = document.createElement("span");
+cefr.className = "matrix-cefr";
+cefr.textContent = level.cefr;
+cefr.title = "Quadro Europeu (CEFR): referência aproximada, não regra";
+th.appendChild(cefr);
+}
 tr.appendChild(th);
 
 AGE_COLS.forEach((age) => {
