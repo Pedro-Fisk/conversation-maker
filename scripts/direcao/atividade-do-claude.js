@@ -15,7 +15,8 @@
      { "posteres": { "capa": "poster1.jpg", "objetivos": "...", "introducao": "...", "video": "...", "avaliacao": "...",
                      "jogo": "...", "fechamento": "..." },          (caminhos relativos à pasta; qualquer chave pode faltar)
        "creditos": "Universal Pictures (pôsteres oficiais)",
-       "video": { "youtube": "<id>", "drive": "<id do arquivo>", "nome": "Wicked: For Good · Official Trailer" } }
+       "video": { "youtube": "<id>", "drive": "<id do arquivo>", "nome": "Wicked: For Good · Official Trailer" },
+       "videos": [{ ...como "video", "parte": N }, ...] }   (dois vídeos ou mais: cada um no próprio slide)
      Cada imagem é reduzida (sips do macOS, 960 px no lado maior, JPEG) e guardada UMA vez (lesson.imagens; o pôster aponta "#p1") e vai DENTRO da atividade em base64: o PDF de
      backup e a foto dos celulares não dependem de link de fora. O .cmjson tem teto de 2 MB no backend (CmPortal.js),
      e as vozes ainda entram no "Salvar no portal": o montar avisa acima de 1,4 MB.
@@ -179,13 +180,16 @@ function midia(pasta, lesson) {
     });
   }
   if (m.creditos) lesson.creditos = String(m.creditos).slice(0, 400);
-  if (m.video && (m.video.youtube || m.video.drive)) {
-    const yt = String(m.video.youtube || "").replace(/^.*(?:v=|youtu\.be\/|embed\/|shorts\/)([\w-]{11}).*$/, "$1");
-    const dr = String(m.video.drive || "").replace(/^.*\/d\/([\w-]+).*$/, "$1");
-    lesson.video = { youtube: yt, drive: dr, nome: String(m.video.nome || ""), titulo: m.video.titulo ? String(m.video.titulo) : undefined,
-      /* "parte": N põe o vídeo dentro da parte N da conversa (desenhista do Hub, 05/12/2026), não depois da introdução */
-      parte: +m.video.parte > 0 ? +m.video.parte : undefined };
-  }
+  /* DOIS VÍDEOS (Pedro, 05/12/2026): "videos": [{ youtube, drive, nome, titulo, parte }] vira lesson.videos (o desenhista
+     do Hub usa a lista no lugar de lesson.video); cada um no próprio slide, na própria parte. */
+  const limpaVideo = (v) => (v && (v.youtube || v.drive)) ? {
+    youtube: String(v.youtube || "").replace(/^.*(?:v=|youtu\.be\/|embed\/|shorts\/)([\w-]{11}).*$/, "$1"),
+    drive: String(v.drive || "").replace(/^.*\/d\/([\w-]+).*$/, "$1"),
+    nome: String(v.nome || ""), titulo: v.titulo ? String(v.titulo) : undefined,
+    /* "parte": N põe o vídeo dentro da parte N da conversa (desenhista do Hub, 05/12/2026), não depois da introdução */
+    parte: +v.parte > 0 ? +v.parte : undefined } : null;
+  if (limpaVideo(m.video)) lesson.video = limpaVideo(m.video);
+  if (Array.isArray(m.videos)) { const vs = m.videos.map(limpaVideo).filter(Boolean); if (vs.length) lesson.videos = vs; }
   /* ADAPTABILIDADE (Pedro, 05/12/2026: "pode ter atividades que eu não quero que tenha jogo, ou que não tenha trailer"):
      "omitir": ["objetivos", "vocabulario", "revisao", "introducao", "jogo", "avaliacao"] tira o bloco da atividade (o
      desenhista pula bloco vazio). Trailer, rostos, partes, enquete e dinâmica já são opcionais: é só não escrever. */
