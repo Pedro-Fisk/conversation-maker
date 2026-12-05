@@ -20,6 +20,15 @@
      backup e a foto dos celulares não dependem de link de fora. O .cmjson tem teto de 2 MB no backend (CmPortal.js),
      e as vozes ainda entram no "Salvar no portal": o montar avisa acima de 1,4 MB.
 
+   CONTEÚDO EXTRA DA DIREÇÃO (05/12/2026), também no midia.json (o desenhista do Hub desenha; o CM só carrega):
+     "introSlides": [ { "texto": "...", "poster": "p2.jpg" }, ... ]          → introdução em vários slides
+     "personagens": [ { "titulo": "The Heroes", "cor": "#hex?", "lista": [ { "nome": "Thor", "ator": "Chris Hemsworth",
+                       "img": "rostos/thor.jpg" } ] } ]                       → rostos redondos, até 12 por slide
+     "conversaPartes": [ { "titulo": "Are you a Marvel fan?", "perguntas": [ { "question", "modelAnswers" } ],
+                          "enquete": { "pergunta", "opcoes": [ { "texto", "icone"?, "img"? } ] },
+                          "dinamica": { "titulo", "passos": [...], "minutos" } } ]
+     Com conversaPartes, lesson.conversation vira a lista corrida das perguntas (o CM e as vozes enxergam as mesmas).
+
    Uso:
      node scripts/direcao/atividade-do-claude.js prompt <pasta> --tema "..." --nivel basic --idade adults
           [--lingua english|spanish] [--visual "..."] [--jogo 6] [--tipos mc|aleatorio|fill_gap,true_false]
@@ -136,23 +145,37 @@ function midia(pasta, lesson) {
   if (!fs.existsSync(arq)) return;
   const m = JSON.parse(fs.readFileSync(arq, "utf8"));
   const cache = {};
+  /* cada imagem entra UMA vez em lesson.imagens, reduzida; quem usa aponta "#pN" */
+  const embute = (rel, lado, qual) => {
+    qual = qual || (lado <= 400 ? 62 : 55);
+    const orig = path.resolve(pasta, rel);
+    if (!fs.existsSync(orig)) throw new Error("midia.json: não achei " + orig);
+    const chave = orig + "|" + lado + "|" + qual;
+    if (!cache[chave]) {
+      lesson.imagens = lesson.imagens || {};
+      const tmp = path.join(os.tmpdir(), "cm-img-" + process.pid + "-" + Object.keys(cache).length + ".jpg");
+      execFileSync("sips", ["-s", "format", "jpeg", "-s", "formatOptions", String(qual), "-Z", String(lado), orig, "--out", tmp], { stdio: "ignore" });
+      const id = "p" + (Object.keys(lesson.imagens).length + 1);
+      lesson.imagens[id] = "data:image/jpeg;base64," + fs.readFileSync(tmp).toString("base64");
+      fs.unlinkSync(tmp);
+      cache[chave] = "#" + id;
+    }
+    return cache[chave];
+  };
+  if (Array.isArray(m.introSlides)) lesson.introSlides = m.introSlides.map((x) => (typeof x === "string" ? { texto: x } : { texto: String(x.texto || ""), poster: x.poster ? embute(x.poster, 900) : undefined }));
+  if (Array.isArray(m.personagens)) lesson.personagens = m.personagens.map((g) => ({ titulo: g.titulo, cor: g.cor, lista: (g.lista || []).map((c) => ({ nome: c.nome, ator: c.ator, img: c.img ? embute(c.img, 260) : undefined })) }));
+  if (Array.isArray(m.conversaPartes)) {
+    lesson.conversaPartes = m.conversaPartes.map((pt) => ({
+      titulo: pt.titulo, perguntas: pt.perguntas || [], dinamica: pt.dinamica,
+      enquete: pt.enquete ? { pergunta: pt.enquete.pergunta, opcoes: (pt.enquete.opcoes || []).map((o) => ({ texto: o.texto, icone: o.icone, img: o.img ? embute(o.img, 260) : undefined })) } : undefined,
+    }));
+    lesson.conversation = lesson.conversaPartes.flatMap((pt) => pt.perguntas);
+  }
   if (m.posteres) {
-    /* cada imagem vai UMA vez em lesson.imagens; o pôster de cada slide aponta para ela ("#p1") */
     lesson.posteres = {};
-    lesson.imagens = {};
     Object.keys(m.posteres).forEach((k) => {
       if (!CHAVES_POSTER.includes(k)) throw new Error("midia.json: chave de pôster desconhecida \"" + k + "\" (use " + CHAVES_POSTER.join(", ") + ")");
-      const orig = path.resolve(pasta, m.posteres[k]);
-      if (!fs.existsSync(orig)) throw new Error("midia.json: não achei " + orig);
-      if (!cache[orig]) {
-        const tmp = path.join(os.tmpdir(), "cm-poster-" + process.pid + "-" + Object.keys(cache).length + ".jpg");
-        execFileSync("sips", ["-s", "format", "jpeg", "-s", "formatOptions", "72", "-Z", "960", orig, "--out", tmp], { stdio: "ignore" });
-        const id = "p" + (Object.keys(cache).length + 1);
-        lesson.imagens[id] = "data:image/jpeg;base64," + fs.readFileSync(tmp).toString("base64");
-        cache[orig] = "#" + id;
-        fs.unlinkSync(tmp);
-      }
-      lesson.posteres[k] = cache[orig];
+      lesson.posteres[k] = embute(m.posteres[k], 900);
     });
   }
   if (m.creditos) lesson.creditos = String(m.creditos).slice(0, 400);
@@ -161,6 +184,18 @@ function midia(pasta, lesson) {
     const dr = String(m.video.drive || "").replace(/^.*\/d\/([\w-]+).*$/, "$1");
     lesson.video = { youtube: yt, drive: dr, nome: String(m.video.nome || ""), titulo: m.video.titulo ? String(m.video.titulo) : undefined };
   }
+  /* ADAPTABILIDADE (Pedro, 05/12/2026: "pode ter atividades que eu não quero que tenha jogo, ou que não tenha trailer"):
+     "omitir": ["objetivos", "vocabulario", "revisao", "introducao", "jogo", "avaliacao"] tira o bloco da atividade (o
+     desenhista pula bloco vazio). Trailer, rostos, partes, enquete e dinâmica já são opcionais: é só não escrever. */
+  const OMITIR = { objetivos: "objectives", vocabulario: "vocabulary", introducao: "introText", jogo: "languageGame", avaliacao: "evaluation", revisao: "semRevisao" };
+  (m.omitir || []).forEach((k) => {
+    const c = OMITIR[k];
+    if (!c) throw new Error("midia.json: \"omitir\" não conhece \"" + k + "\" (use " + Object.keys(OMITIR).join(", ") + ")");
+    if (c === "semRevisao") lesson.semRevisao = true;
+    else if (c === "introText") { lesson.introText = ""; delete lesson.introSlides; }
+    else lesson[c] = [];
+    if (c === "languageGame") { lesson.nJogo = 0; lesson.jogoTipos = []; }
+  });
 }
 
 /* o que a limpeza do servidor conserta calada (completa repetindo o último, joga fora jogo torto) vira aviso aqui */
