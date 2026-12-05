@@ -25,7 +25,8 @@ const NAV = process.env.CHROME || ["/Applications/Google Chrome.app/Contents/Mac
   /* os ícones: nome que não existe vira buraco no slide */
   const d = lesson.design || {};
   const faltam = [];
-  for (const nome of [d.heroi].concat(d.icones || []).filter(Boolean)) {
+  const figuras = (lesson.languageGame || []).map((g) => g.imagem).filter((x) => x && /^[a-z0-9-]+$/.test(x));   /* as figuras do jogo (ícones Fluent) */
+  for (const nome of [d.heroi].concat(d.icones || [], figuras).filter(Boolean)) {
     const r = await fetch(HUB + "assets/icones/fluent/" + nome + ".svg", { method: "HEAD" }).catch(() => null);
     if (!r || !r.ok) faltam.push(nome);
   }

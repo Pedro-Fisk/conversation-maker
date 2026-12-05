@@ -29,6 +29,19 @@
                           "dinamica": { "titulo", "passos": [...], "minutos" } } ]
      Com conversaPartes, lesson.conversation vira a lista corrida das perguntas (o CM e as vozes enxergam as mesmas).
 
+   VISUAL ESPECIAL E JOGO DE FIGURAS (05/12/2026, o Camping do NR; quem desenha é o fisk-hub/assets/tema-slides.js):
+     "design": { "moldura": "madeira" }      → entra no lesson.design (a limpeza do servidor só conhece paleta/fontes/ícones)
+     "selo": "img/logo.png"                  → logo no canto inferior direito de todos os slides (PNG fica PNG: transparência)
+     "jogoImagens": [ "tent", "img/garrafa.png", ... ]   → item.imagem do languageGame, na mesma ordem: nome de ícone
+                                               Fluent do Hub ou arquivo da pasta ("veja a figura e diga o nome")
+     "rotulos": { "coverLevel": "Avanzado", "ageLabel": "Jóvenes" }   → rótulos da capa (atividade de espanhol)
+
+   O CHAVEAMENTO (05/12/2026, a Páscoa de 2027: um torneio, doce contra doce, até sobrar um campeão):
+     "chaveamento": { "titulo": "Sweet Showdown", "pergunta": "Which one wins? Why?", "parte": 2,
+                      "itens": [ { "nome": "Brigadeiro", "img": "img/brigadeiro.jpg" }, ... ] }   (8 ou 4 itens)
+     → um slide com a chave (quartas, semis, final); o professor toca no vencedor de cada duelo. "parte": N põe o slide
+       depois da parte N da conversa; sem ela, antes do jogo. "img" é arquivo da pasta (vai embutido) ou "icone" Fluent.
+
    Uso:
      node scripts/direcao/atividade-do-claude.js prompt <pasta> --tema "..." --nivel basic --idade adults
           [--lingua english|spanish] [--visual "..."] [--jogo 6] [--tipos mc|aleatorio|fill_gap,true_false]
@@ -149,14 +162,15 @@ function midia(pasta, lesson) {
   const embute = (rel, lado, qual) => {
     qual = qual || (lado <= 400 ? 62 : 55);
     const orig = path.resolve(pasta, rel);
+    const png = /\.png$/i.test(rel);   /* logo e figura recortada: PNG continua PNG, senão o fundo transparente fica preto */
     if (!fs.existsSync(orig)) throw new Error("midia.json: não achei " + orig);
     const chave = orig + "|" + lado + "|" + qual;
     if (!cache[chave]) {
       lesson.imagens = lesson.imagens || {};
-      const tmp = path.join(os.tmpdir(), "cm-img-" + process.pid + "-" + Object.keys(cache).length + ".jpg");
-      execFileSync("sips", ["-s", "format", "jpeg", "-s", "formatOptions", String(qual), "-Z", String(lado), orig, "--out", tmp], { stdio: "ignore" });
+      const tmp = path.join(os.tmpdir(), "cm-img-" + process.pid + "-" + Object.keys(cache).length + (png ? ".png" : ".jpg"));
+      execFileSync("sips", png ? ["-s", "format", "png", "-Z", String(lado), orig, "--out", tmp] : ["-s", "format", "jpeg", "-s", "formatOptions", String(qual), "-Z", String(lado), orig, "--out", tmp], { stdio: "ignore" });
       const id = "p" + (Object.keys(lesson.imagens).length + 1);
-      lesson.imagens[id] = "data:image/jpeg;base64," + fs.readFileSync(tmp).toString("base64");
+      lesson.imagens[id] = "data:image/" + (png ? "png" : "jpeg") + ";base64," + fs.readFileSync(tmp).toString("base64");
       fs.unlinkSync(tmp);
       cache[chave] = "#" + id;
     }
@@ -171,6 +185,13 @@ function midia(pasta, lesson) {
     }));
     lesson.conversation = lesson.conversaPartes.flatMap((pt) => pt.perguntas);
   }
+  if (m.chaveamento) {
+    const ch = m.chaveamento, its = (ch.itens || []).filter((x) => x && x.nome);
+    if (its.length !== 8 && its.length !== 4) throw new Error("midia.json: o chaveamento precisa de 8 ou 4 itens (tem " + its.length + ")");
+    lesson.chaveamento = { titulo: ch.titulo ? String(ch.titulo) : undefined, pergunta: ch.pergunta ? String(ch.pergunta) : undefined,
+      parte: +ch.parte > 0 ? +ch.parte : undefined,
+      itens: its.map((x) => ({ nome: String(x.nome).slice(0, 40), img: x.img ? embute(x.img, 420, 60) : undefined, icone: x.icone ? String(x.icone) : undefined })) };
+  }
   if (m.posteres) {
     lesson.posteres = {};
     Object.keys(m.posteres).forEach((k) => {
@@ -178,6 +199,28 @@ function midia(pasta, lesson) {
       lesson.posteres[k] = embute(m.posteres[k], 900);
     });
   }
+  if (m.design && typeof m.design === "object") {
+    const DESIGN_EXTRA = { moldura: ["madeira"] };
+    lesson.design = lesson.design || {};
+    Object.keys(m.design).forEach((k) => {
+      if (!DESIGN_EXTRA[k] || !DESIGN_EXTRA[k].includes(m.design[k])) throw new Error("midia.json: design." + k + " = " + JSON.stringify(m.design[k]) + " não existe (use " + JSON.stringify(DESIGN_EXTRA) + ")");
+      lesson.design[k] = m.design[k];
+    });
+  }
+  if (m.selo) lesson.selo = embute(m.selo, 360);
+  if (Array.isArray(m.jogoImagens)) {
+    const jogo = lesson.languageGame || [];
+    if (m.jogoImagens.length !== jogo.length) throw new Error("midia.json: jogoImagens tem " + m.jogoImagens.length + " figuras e o jogo tem " + jogo.length + " itens");
+    m.jogoImagens.forEach((f, i) => {
+      if (!f) return;
+      f = String(f);
+      if (/\.(png|jpe?g|webp)$/i.test(f)) jogo[i].imagem = embute(f, 520);
+      else if (/^[a-z0-9-]{2,60}$/.test(f)) jogo[i].imagem = f;
+      else throw new Error("midia.json: jogoImagens[" + i + "] = \"" + f + "\" não é ícone Fluent nem arquivo");
+    });
+  }
+  /* "rotulos": { "coverLevel": "Avanzado", "ageLabel": "Jóvenes" } troca os rótulos da capa (o CM só sabe os de português) */
+  if (m.rotulos) ["coverLevel", "ageLabel"].forEach((k) => { if (m.rotulos[k]) lesson[k] = String(m.rotulos[k]).slice(0, 40); });
   if (m.creditos) lesson.creditos = String(m.creditos).slice(0, 400);
   if (m.video && (m.video.youtube || m.video.drive)) {
     const yt = String(m.video.youtube || "").replace(/^.*(?:v=|youtu\.be\/|embed\/|shorts\/)([\w-]{11}).*$/, "$1");
