@@ -133,6 +133,11 @@ if(localStorage.getItem('cm-theme')==='dark') document.body.classList.add('theme
 
 <div class="topo-acoes">
 <button type="button" class="btn btn-ghost btn-sm" id="clearBtn">🧹 Limpar formulário</button>
+<!-- ATIVIDADE FEITA PELO CLAUDE (Pedro, 05/12/2026): a direção cria a atividade com o Claude, pela assinatura dele, sem a
+     chave da API. O arquivo (skill conversation-maker-direcao) entra aqui e segue o caminho de sempre: ver, editar,
+     salvar no portal. Não chama a IA nem gasta crédito. -->
+<button type="button" class="btn btn-ghost btn-sm" id="abrirClaudeBtn" title="Abre o arquivo .json que o Claude gerou. Não gasta crédito.">📂 Abrir atividade feita pelo Claude</button>
+<input type="file" id="abrirClaudeArq" accept=".json,application/json" multiple hidden>
 </div>
 
 <form id="form" class="passos">
