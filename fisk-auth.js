@@ -70,12 +70,13 @@ async function logCmEvent({ profToken, event, topic, language, level, ageLabel, 
  * O `estorno` é um tíquete de uso único que NÃO pode chegar ao navegador —
  * é ele que autoriza devolver o crédito se a geração falhar.
  */
-async function consumirCreditosCM(profToken, quantidade) {
+async function consumirCreditosCM(profToken, quantidade, semana) {
   try {
     const res = await fetch(FISK_HUB_API, {
       method: "POST",
       headers: { "content-type": "text/plain;charset=utf-8" },
-      body: JSON.stringify({ action: "cmConsumir", token: profToken, quantidade }),
+      // semana (opcional): numa semana marcada com .cmcriar o backend não debita (ConversaSemana.js, csemCriarNaSemana_)
+      body: JSON.stringify(Object.assign({ action: "cmConsumir", token: profToken, quantidade }, semana ? { semana } : {})),
     });
     if (!res.ok) return { ok: false, error: "Não deu para verificar seus créditos. Tente de novo." };
     const data = await res.json().catch(() => null);

@@ -107,6 +107,16 @@ const loggedNameEl = document.getElementById("loggedName");
 const logoutBtn = document.getElementById("logoutBtn");
 
 const CARA_NOVA = !!document.getElementById("previaSlide");   /* novo.html (direção) x index.html (professores) */
+/* A SEMANA DO "FAÇA VOCÊ MESMO" (Pedro, 05/12/2026): nas semanas marcadas no calendário de 2027, o Hub › Conversação abre
+   a cara nova AQUI DENTRO (num iframe) para o professor criar a atividade da semana. Chega com ?semana=<id da pasta da
+   semana> e, se o Hub souber a turma, &lingua=en|es&nivel=<linha da tabela>&faixa=<coluna>&semnome=<nome da semana>.
+   Nesse caminho a cara nova vale para qualquer professor, o modelo é sempre o "Visual do tema" (é ele que vai ao
+   portal), gerar não gasta crédito (o backend confere a marca da semana, cmConsumir) e o "Salvar no portal" guarda a
+   atividade na semana (cmPublicar com `semana`) e avisa o Hub, que mostra a atividade na hora. */
+const QS = new URLSearchParams(location.search);
+const SEMANA = /^[\w-]{10,}$/.test(QS.get("semana") || "") ? QS.get("semana") : "";
+const EMBUTIDO = (() => { try { return window.parent !== window; } catch (e) { return true; } })();
+const HUB_ORIGEM = "https://pedro-fisk.github.io";
 let profSession = null; // { token, name }
 try {
 const saved = JSON.parse(localStorage.getItem("cm-prof-session") || "null");
@@ -121,7 +131,8 @@ else localStorage.removeItem("cm-prof-session");
 } catch (e) {}
 updateAuthUI();
 /* a cara nova é só da direção: a sessão decide a página (o login e a conferência do profCheck passam por aqui) */
-if (session && session.token && !!session.direcao !== CARA_NOVA) { location.replace((session.direcao ? "novo.html" : "./") + location.search + location.hash); return; }
+/* na semana de criar (SEMANA) a cara nova é de todos: só o index.html manda para ela, nunca o contrário */
+if (session && session.token && (SEMANA ? !CARA_NOVA : !!session.direcao !== CARA_NOVA)) { location.replace((SEMANA || session.direcao ? "novo.html" : "./") + location.search + location.hash); return; }
 try { ajustaModelo(); } catch (e) {}   /* na primeira chamada o painel ainda não existe: o ajustaModelo() do fim corrige */
 }
 
@@ -298,7 +309,7 @@ function ajustaModelo() {
   if (typeof previaAtualiza === "function") previaAtualiza();
 }
 function modeloAtual() {
-  if (!ehDirecao()) return "classico"; const b = modeloChoices && modeloChoices.querySelector(".choice.is-active"); return b ? b.getAttribute("data-value") : "tema"; }
+  if (!ehDirecao()) return SEMANA ? "tema" : "classico";   /* na semana de criar é sempre o do portal */ const b = modeloChoices && modeloChoices.querySelector(".choice.is-active"); return b ? b.getAttribute("data-value") : "tema"; }
 if (modeloChoices) {
   modeloChoices.addEventListener("click", (e) => {
     const b = e.target.closest(".choice"); if (!b) return;
@@ -308,6 +319,35 @@ if (modeloChoices) {
   });
 }
 ajustaModelo();
+/* a semana de criar: faixa no topo, o botão do Claude só para a direção, o "← Hub" volta à Conversação, e a turma
+   do Hub já marcada na tabela (idioma, nível e faixa) */
+(function semanaDeCriar() {
+  if (!SEMANA) return;
+  document.body.classList.add("modo-semana");
+  if (EMBUTIDO) document.body.classList.add("embutido");
+  const faixa = document.getElementById("semanaFaixa");
+  if (faixa) {
+    const nome = (QS.get("semnome") || "").slice(0, 90);
+    faixa.innerHTML = "<b>📅 Atividade da semana" + (nome ? ": " + nome.replace(/[&<>"]/g, "") : "") + "</b>" +
+      "<span>Crie a conversação da sua turma. Quando gostar, clique em 💾 Salvar no portal: ela aparece na Conversação desta semana e em Minhas conversações. Nesta semana, gerar não gasta crédito.</span>";
+    faixa.classList.remove("is-hidden");
+  }
+  const volta = document.querySelector(".back-link");
+  if (volta) { volta.href = "https://pedro-fisk.github.io/fisk-hub/conversacao.html?semana=" + encodeURIComponent(SEMANA); volta.innerHTML = "&larr; Conversação"; }
+  const claude = document.getElementById("abrirClaudeBtn");
+  const soDirecao = () => { if (claude) claude.classList.toggle("is-hidden", !ehDirecao()); };
+  soDirecao(); setInterval(soDirecao, 2000);   /* o profCheck chega depois: a direção ganha o botão quando ele responde */
+  setTimeout(() => {   /* a tabela e o seletor de idioma são montados mais abaixo neste arquivo */
+  const lingua = QS.get("lingua") === "es" ? "spanish" : "english";
+  const bLingua = languageChoices && languageChoices.querySelector('.choice[data-value="' + lingua + '"]');
+  if (bLingua && !bLingua.classList.contains("is-active")) bLingua.click();
+  const nivel = QS.get("nivel") || "", faixaEt = QS.get("faixa") || "";
+  if (nivel && faixaEt && matrixTable) {
+    const cel = matrixTable.querySelector('.matrix-cell[data-level="' + nivel.replace(/[^a-z_]/g, "") + '"][data-age="' + faixaEt.replace(/[^a-z]/g, "") + '"]');
+    if (cel && findCombo(nivel, faixaEt) === -1) cel.click();
+  }
+  }, 0);
+})();
 /* a prévia do modelo tema: os slides de verdade, com os cliques e o jogo, numa janela por cima */
 const HUB_BASE = "https://pedro-fisk.github.io/fisk-hub/";
 function abrirPreviaTema(lesson) {
@@ -374,9 +414,10 @@ async function mostrarNoPortal(lesson, btn) {
     btn.textContent = "Guardando no portal…";
     const r = await fetch(FISK_HUB_EP, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
       body: JSON.stringify({ action: "cmPublicar", token: profSession.token, titulo: lesson.coverTitle, nivel: lesson.coverLevel, perfil: lesson.ageLabel || "",
-        idioma: lesson.language, dados: JSON.stringify({ versao: 1, lesson: lesson, design: lesson.design || null, vozes: vozes ? { voz: vozes.voz, a: vozes.a } : null }), pdf: btoa(b64) }) }).then((x) => x.json());
+        idioma: lesson.language, semana: SEMANA || undefined, dados: JSON.stringify({ versao: 1, lesson: lesson, design: lesson.design || null, vozes: vozes ? { voz: vozes.voz, a: vozes.a } : null }), pdf: btoa(b64) }) }).then((x) => x.json());
     if (!r || !r.ok) throw new Error((r && (r.error || r.erro)) || "o portal não respondeu");
-    btn.textContent = "✓ Salvo no portal: Hub › Conversação › Minhas conversações";
+    btn.textContent = SEMANA ? "✓ Salvo! Já está na Conversação desta semana e em Minhas conversações" : "✓ Salvo no portal: Hub › Conversação › Minhas conversações";
+    if (SEMANA && EMBUTIDO) { try { window.parent.postMessage({ fiskCm: "salvo", id: r.id, semana: SEMANA, nome: r.nome || "" }, HUB_ORIGEM); } catch (e) {} }
     /* sem as vozes a atividade abre igual; os 🔊 que faltarem mostram o texto para o professor ler */
     if (!vozes || vozes.faltam) alert("A atividade foi salva, mas " + (vozes ? vozes.faltam + " voz(es) não foram gravadas" : "as vozes não foram gravadas") + ". Salve de novo para tentar outra vez.");
   } catch (err) {
@@ -446,6 +487,7 @@ window.__cmPrevia = abrirPreviaTema;
 window.__cmModelo = modeloAtual;
 
 async function fetchLessons(payload) {
+if (SEMANA) payload = Object.assign({}, payload, { semana: SEMANA });   /* o backend confere a marca da semana e não cobra */
 const response = await fetch("/api/generate-lesson", {
 method: "POST",
 headers: { "content-type": "application/json" },
@@ -2025,13 +2067,13 @@ const combos = selectedCombos.slice();
 // Créditos: 1 por aula. Bloqueia antes de qualquer trabalho e confirma o gasto.
 // O servidor cobra de novo — aqui é só para o professor não descobrir o limite
 // depois de esperar a geração.
-if (typeof creditos === "number" && creditos < combos.length) {
+if (!SEMANA && typeof creditos === "number" && creditos < combos.length) {
 setStatus(creditos === 0
 ? "Seus créditos acabaram. Eles voltam no dia 1º; se precisar antes, fale com a direção."
 : "Você tem " + creditos + " crédito(s) e marcou " + combos.length + " combinação(ões). Marque menos ou fale com a direção.", true);
 return;
 }
-if (!(await confirmarCusto(combos.length))) return;
+if (!SEMANA && !(await confirmarCusto(combos.length))) return;   /* na semana de criar não há custo a confirmar */
 
 generateBtn.disabled = true;
 setStatus(language === "spanish" ? "Creando magia de conversación..." : "Making conversation magic...");

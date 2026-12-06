@@ -147,7 +147,7 @@ module.exports = async function handler(req, res) {
   // as demais combinações nível×faixa são geradas a partir dela.
   // previousLesson + feedback: recriação de UMA aula que o professor
   // rejeitou, com o texto do modal descrevendo o que mudar.
-  const { accessCode, profToken, language, topic, levelChoice, ageGroup, useWebSearch, teacherName, videoId, videoSearch, extraActivity, referenceLesson, previousLesson, feedback, sourceActivity, modelo, visual, design, nJogo, jogoTipos } = req.body || {};
+  const { accessCode, profToken, language, topic, levelChoice, ageGroup, useWebSearch, teacherName, videoId, videoSearch, extraActivity, referenceLesson, previousLesson, feedback, sourceActivity, modelo, visual, design, nJogo, jogoTipos, semana } = req.body || {};
   const resolvedAgeGroup = AGE_GUIDANCE[ageGroup] ? ageGroup : DEFAULT_AGE_GROUP;
   const searchEnabled = useWebSearch === true;
 
@@ -200,7 +200,10 @@ module.exports = async function handler(req, res) {
   // uma recriação chega com previousLesson+feedback e passa direto.
   const ehRecriacao = Boolean(previousLesson && feedback);
   if (profToken && !ehRecriacao) {
-    const cobranca = await consumirCreditosCM(profToken, levels.length);
+    // semana: a pasta da semana do "faça você mesmo" (Hub › Conversação). O backend confere a marca dela e, se for
+    // uma semana de criar, não debita; o id sozinho não libera nada.
+    const semanaId = typeof semana === "string" && /^[\w-]{10,}$/.test(semana) ? semana : null;
+    const cobranca = await consumirCreditosCM(profToken, levels.length, semanaId);
     if (!cobranca.ok) {
       res.status(cobranca.code === "sem_creditos" ? 402 : 503).json({
         error: cobranca.error || "Não foi possível verificar seus créditos.",

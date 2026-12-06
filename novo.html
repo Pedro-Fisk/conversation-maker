@@ -4,8 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Conversation Maker, FISK</title>
-<script>/* a cara nova (27/11/2026) é só da direção por enquanto: professor volta para a página de sempre */
-try{var s=JSON.parse(localStorage.getItem('cm-prof-session')||'null');if(s&&s.token&&!s.direcao)location.replace('./'+location.search+location.hash);}catch(e){}
+<script>/* a cara nova (27/11/2026) é só da direção por enquanto: professor volta para a página de sempre,
+   menos na semana do "faça você mesmo" (?semana=, 05/12/2026): o Hub › Conversação abre a cara nova para todos */
+try{var s=JSON.parse(localStorage.getItem('cm-prof-session')||'null');if(s&&s.token&&!s.direcao&&!/[?&]semana=[\w-]{10,}/.test(location.search))location.replace('./'+location.search+location.hash);}catch(e){}
 </script>
 <!-- ⚠️ `@main`, e NÃO uma tag de versão, de propósito.
      Estas páginas apontavam para `@v1.0.0`, que é o commit em que o kit
@@ -139,6 +140,8 @@ if(localStorage.getItem('cm-theme')==='dark') document.body.classList.add('theme
 <button type="button" class="btn btn-ghost btn-sm" id="abrirClaudeBtn" title="Abre o arquivo .json que o Claude gerou. Não gasta crédito.">📂 Abrir atividade feita pelo Claude</button>
 <input type="file" id="abrirClaudeArq" accept=".json,application/json" multiple hidden>
 </div>
+<!-- A SEMANA DO "FAÇA VOCÊ MESMO" (05/12/2026): aparece só quando o Hub abre esta página pela semana (?semana=) -->
+<div class="semana-faixa is-hidden" id="semanaFaixa" role="note"></div>
 
 <form id="form" class="passos">
 
