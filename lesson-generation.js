@@ -125,6 +125,17 @@ const ANSWER_GUIDANCE = {
   advanced: `MODEL ANSWERS (conversation + evaluation questions only). Do not provide any (leave modelAnswers as an empty array for every conversation and evaluation question); students at this level answer fully unprompted.`,
 };
 
+// FRASES PARA OPINAR (Pedro, 06/12/2026: "frases de início de frase, tipo 'in my opinion', ajudando intermediate e
+// advanced em algumas questões"). Campo próprio, "starters", que o desenhista do Hub mostra em etiquetas embaixo da
+// pergunta. Não é resposta-modelo: é o repertório de abertura para dar opinião, concordar, discordar, especular.
+const STARTERS_GUIDANCE = {
+  intermediate: `OPINION STARTERS (conversation questions only, optional "starters" array). Intermediate students know what they think but freeze on how to begin. On about 3 of the conversation questions (the ones that ask for an opinion, agreement or disagreement, a comparison or a speculation), add a "starters" array of 2 or 3 SHORT ready-made opening phrases, the kind a student can say and then continue in their own words: "In my opinion, ...", "I think it depends on...", "I agree, because...", "I'm not sure, but...", "If I were..., I'd...". Match them to the question type (opinion, agree/disagree, compare, imagine). Never complete the answer: 2 to 5 words each, ending in "...". A question that has starters gets an EMPTY modelAnswers array (never both). Vary the phrases across the activity: do not repeat the same starter on two questions.`,
+  advanced: `OPINION STARTERS (conversation questions only, optional "starters" array). Advanced students answer unprompted, but they over-use "I think". On 2 or 3 of the conversation questions (debate, nuanced opinion, hypothetical), add a "starters" array of 2 or 3 sophisticated discourse openers that push them beyond the basics: "I'd argue that...", "On the one hand, ...", "It's understandable when...", "That said, ...", "What it comes down to is...", "I'm not entirely convinced that...", "Looking at it from another angle, ...". 2 to 6 words each, ending in "...". modelAnswers stays empty. Vary the phrases across the activity: never the same starter twice.`,
+  spanish_intermediate: `FRASES PARA OPINAR (solo en las preguntas de conversación, arreglo opcional "starters"). En unas 3 preguntas de conversación (opinión, acuerdo o desacuerdo, comparación, hipótesis), agrega un arreglo "starters" con 2 o 3 comienzos de frase CORTOS, en español: "En mi opinión, ...", "Creo que depende de...", "Estoy de acuerdo porque...", "No estoy seguro, pero...", "Si yo fuera..., ...". De 2 a 5 palabras, terminando en "...". La pregunta con starters lleva modelAnswers VACÍO. No repitas el mismo comienzo en dos preguntas.`,
+  spanish_advanced: `FRASES PARA OPINAR (solo en las preguntas de conversación, arreglo opcional "starters"). En 2 o 3 preguntas de conversación (debate, opinión matizada, hipótesis), agrega un arreglo "starters" con 2 o 3 conectores de discurso más elaborados, en español: "Yo diría que...", "Por un lado, ...", "Sin embargo, ...", "Desde mi punto de vista, ...", "No estoy del todo convencido de que...", "Lo que realmente importa es...". De 2 a 6 palabras, terminando en "...". modelAnswers queda vacío. Nunca el mismo comienzo dos veces.`,
+};
+function startersGuidance(level) { return STARTERS_GUIDANCE[level] || ""; }
+
 // O language game NÃO usa modelAnswers — é sempre múltipla escolha (3
 // opções, 1 certa). Vale para todo nível; quem escala com o nível é a
 // sutileza das distrações (ver LEVEL_GUIDANCE).
@@ -215,6 +226,8 @@ The template has a FIXED structure that never changes, so your output must alway
 
 Each conversation and evaluation question has a "modelAnswers"array of 0 to 2 short strings. This is NOT always 2. How many (if any), and whether they're open sentence starters or complete answers, is dictated by the MODEL ANSWERS guidance in the user message. Follow it precisely: real FISK classroom material is deliberately sparing with model answers, leaning on open sentence starters (ending in"...") rather than fully-written answers, so students have to produce their own language instead of just reading a ready-made sentence.
 
+Some conversation questions may also carry an optional "starters" array (2 or 3 short opening phrases for giving an opinion, such as "In my opinion, ..."). Only add it when the OPINION STARTERS guidance in the user message asks for it; otherwise omit the key.
+
 Each language game item is DIFFERENT: it's multiple choice, with an "options" array of exactly 3 strings and a "correctIndex" (0, 1, or 2) marking the single correct one — see the LANGUAGE GAME guidance in the user message for how to write good distractors.
 
 Respond with a single JSON object only, no prose, no markdown code fences, matching exactly the schema described in the user message (camelCase keys). Never add or remove array items in the top-level lists — always exactly the counts specified above (modelAnswers arrays are the one exception, and vary in length per the guidance; language game "options" is always exactly 3).`;
@@ -304,6 +317,7 @@ function compactLessonForPrompt(lesson) {
     conversation: (lesson.conversation || []).map((q) => ({
       question: q.question,
       modelAnswers: q.modelAnswers,
+      starters: q.starters && q.starters.length ? q.starters : undefined,
     })),
     languageGame: (lesson.languageGame || []).map((q) => ({
       question: q.question,
@@ -346,7 +360,7 @@ function buildUserPrompt({ language, topic, level, ageGroup, useWebSearch, sourc
   const nVideo = Math.min(2, nJogo);
   const guidance = LEVEL_GUIDANCE[level];
   const age = AGE_GUIDANCE[ageGroup] || AGE_GUIDANCE[DEFAULT_AGE_GROUP];
-  const answerGuidance = ANSWER_GUIDANCE[ANSWER_STYLE_TIER[level]] || ANSWER_GUIDANCE.intermediate;
+  const answerGuidance = (ANSWER_GUIDANCE[ANSWER_STYLE_TIER[level]] || ANSWER_GUIDANCE.intermediate) + (startersGuidance(level) ? "\n\n" + startersGuidance(level) : "");
   const sourceBlock = buildLanguageGameSourceBlock(sources);
 
   const searchNote = useWebSearch
@@ -425,7 +439,7 @@ Return a single JSON object with exactly these keys:
   "vocabulary": [ { "word": string, "translation": string } ]  // exactly 8 items
   ,
   "introText": string,         // exactly one paragraph, no line breaks, maximum 100 words — NEVER include URLs, links, or references to external content
-  "conversation": [ { "question": string, "modelAnswers": string[] } ]  // exactly 9 items; modelAnswers has 0-2 items per the MODEL ANSWERS guidance above
+  "conversation": [ { "question": string, "modelAnswers": string[], "starters"?: string[] } ]  // starters only per the OPINION STARTERS guidance, if any; exactly 9 items; modelAnswers has 0-2 items per the MODEL ANSWERS guidance above
   ,
   "languageGame": [ { "question": string, "options": [string, string, string], "correctIndex": number } ]  // exactly ${nJogo} items (N = ${nJogo}); options is always exactly 3, correctIndex is 0, 1 or 2 — see LANGUAGE GAME guidance above
   ,
@@ -438,7 +452,7 @@ function buildSectionUserPrompt({ section, topic, level, ageGroup, useWebSearch,
   nJogo = jogoN(nJogo);
   const guidance = LEVEL_GUIDANCE[level];
   const age = AGE_GUIDANCE[ageGroup] || AGE_GUIDANCE[DEFAULT_AGE_GROUP];
-  const answerGuidance = ANSWER_GUIDANCE[ANSWER_STYLE_TIER[level]] || ANSWER_GUIDANCE.intermediate;
+  const answerGuidance = (ANSWER_GUIDANCE[ANSWER_STYLE_TIER[level]] || ANSWER_GUIDANCE.intermediate) + (startersGuidance(level) ? "\n\n" + startersGuidance(level) : "");
 
   const searchNote = useWebSearch
     ? `\nBefore writing, use the web search tool (at most ${MAX_WEB_SEARCHES} searches) to gather recent, factual information about the topic. Base the content on what you find. Your final answer must still be ONLY the JSON object, with no citations or commentary inside the JSON values.\n`
@@ -478,7 +492,7 @@ ${answerGuidance}
 
 Write exactly 9 conversation questions, organized as 3 natural subtopics of 3 questions each (do not label the subtopics, just order the 9 questions so groups of 3 flow naturally back to back).
 
-Return JSON: { "conversation": [ { "question": string, "modelAnswers": string[] } ] } // exactly 9 items; modelAnswers has 0-2 items per the MODEL ANSWERS guidance above`;
+Return JSON: { "conversation": [ { "question": string, "modelAnswers": string[], "starters"?: string[] } ] } // exactly 9 items; modelAnswers has 0-2 items per the MODEL ANSWERS guidance above; starters only per the OPINION STARTERS guidance, if any`;
 
     case "evaluation":
       return `${header}

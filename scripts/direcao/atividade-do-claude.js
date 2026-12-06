@@ -25,10 +25,12 @@
      "introSlides": [ { "texto": "...", "poster": "p2.jpg" }, ... ]          → introdução em vários slides
      "personagens": [ { "titulo": "The Heroes", "cor": "#hex?", "lista": [ { "nome": "Thor", "ator": "Chris Hemsworth",
                        "img": "rostos/thor.jpg" } ] } ]                       → rostos redondos, até 12 por slide
-     "conversaPartes": [ { "titulo": "Are you a Marvel fan?", "perguntas": [ { "question", "modelAnswers" } ],
+     "conversaPartes": [ { "titulo": "Are you a Marvel fan?", "perguntas": [ { "question", "modelAnswers", "starters"? } ],
                           "enquete": { "pergunta", "opcoes": [ { "texto", "icone"?, "img"? } ] },
                           "dinamica": { "titulo", "passos": [...], "minutos" } } ]
      Com conversaPartes, lesson.conversation vira a lista corrida das perguntas (o CM e as vozes enxergam as mesmas).
+     "starters" (06/12/2026): 2 ou 3 frases para opinar ("In my opinion, ...", "I'd argue that..."), em etiquetas embaixo
+     da pergunta; só Intermediate (umas 3 perguntas) e Advanced (2 ou 3), conforme o OPINION STARTERS do prompt.
 
    Uso:
      node scripts/direcao/atividade-do-claude.js prompt <pasta> --tema "..." --nivel basic --idade adults
