@@ -167,3 +167,19 @@ input.tg:focus-visible{ outline: 3px solid #fff; outline-offset: 2px; }
 .semana-faixa b { font-size: 1.05rem; }
 body.embutido .back-link { display: none; }
 body.modo-semana #creditosCard, body.modo-semana #creditosPill { display: none !important; }
+
+/* DENTRO DA ABA DO HUB (29/12/2026, ?hub=1&painel=1): sem o topo e o rodapé, que são os do Hub. Ficam os créditos. */
+html.no-painel, html.no-painel body { background: transparent; min-height: 0; height: auto; overflow-y: hidden; }
+.no-painel .hero.hero-nova { background: none; padding: 0; box-shadow: none; border: 0; overflow: visible; }
+.no-painel .hero.hero-nova::before, .no-painel .hero.hero-nova::after { display: none; }
+.no-painel .hero-acoes, .no-painel .hero-logo, .no-painel footer { display: none; }
+.no-painel .hero-cab { max-width: 1040px; margin: 0 auto; padding: .3rem .2rem .2rem; }
+.no-painel .hero-nova h1 { color: #1e293b; font-size: 1.5rem; margin: 0; }
+.no-painel .hero-nova p { color: #64748b; }
+.no-painel body.theme-dark .hero-nova h1 { color: #fff; } .no-painel body.theme-dark .hero-nova p { color: #cbd5e1; }
+.no-painel .wrap.wrap-nova { max-width: 1040px; padding: .6rem .2rem 1.2rem 1.5rem; }
+.no-painel .modal-overlay { inset: auto 0 auto 0; top: var(--jan-topo, 0); height: var(--jan-alto, 100vh); }
+.no-painel .car-badge { position: relative; top: 0; } .no-painel .car-rail { position: relative; top: 0; }
+@media (max-width: 700px) { .no-painel .hero-cab { flex-wrap: nowrap; } .no-painel .hero-nova h1 { font-size: 1.2rem; } .no-painel .wrap.wrap-nova { padding-left: 1.5rem; } .no-painel .btn-generate { font-size: 1rem; padding: .9rem 1.2rem; white-space: nowrap; } }
+/* "Ver os slides" saía branco no cinza claro: sem cor de fundo própria, ninguém lia */
+.deck-foot .btn-download:not(.btn-generate):not(.btn-pptx) { background: #1e3a8a; color: #fff; }

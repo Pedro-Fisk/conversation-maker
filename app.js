@@ -122,6 +122,9 @@ const DOHUB = !SEMANA && QS.get("hub") === "1";
 const NOPORTAL = !!SEMANA || DOHUB;
 const EMBUTIDO = (() => { try { return window.parent !== window; } catch (e) { return true; } })();
 const HUB_ORIGEM = "https://pedro-fisk.github.io";
+/* DENTRO DA PRÓPRIA ABA (Pedro, 29/12/2026: "eu queria que tivesse fisicamente a ferramenta ali dentro dessa aba"): com
+   &painel=1 o Hub mostra esta página no corpo da aba, sem barra de rolagem própria. Ver painelNoHub(), mais abaixo. */
+const PAINEL = DOHUB && EMBUTIDO && QS.get("painel") === "1";
 let profSession = null; // { token, name }
 try {
 const saved = JSON.parse(localStorage.getItem("cm-prof-session") || "null");
@@ -353,6 +356,47 @@ ajustaModelo();
   }
   }, 0);
 })();
+/* O PAINEL NO HUB: o iframe tem a altura do conteúdo e quem rola é a página do Hub. Por isso, o que dependia da janela
+   passa a depender do pedaço do iframe que está na tela, que o Hub informa ({ fiskHub: "janela", topo, alto }): os avisos
+   (.modal-overlay) e o que acompanha a rolagem (.car-badge e .car-rail). Daqui saem a altura, os pedidos de rolagem e o
+   pedido de tela cheia da prévia dos slides. O tema claro ou escuro é o do Hub. */
+function avisaHub(m) { if (PAINEL) try { window.parent.postMessage(m, HUB_ORIGEM); } catch (e) {} }
+(function painelNoHub() {
+  if (!PAINEL) return;
+  const raiz = document.documentElement;
+  raiz.classList.add("no-painel");
+  const link = document.querySelector("#authGate a"); if (link) link.target = "_top";
+  let alt = 0, jan = { topo: 0, alto: 0 };
+  const mede = () => {
+    const h = Math.ceil(document.body.getBoundingClientRect().height);
+    if (h > 200 && h !== alt) { alt = h; avisaHub({ fiskCm: "altura", h }); }
+  };
+  const gruda = () => {
+    const c = document.querySelector(".carousel"); if (!c || !jan.alto) return;
+    const r = c.getBoundingClientRect(), b = c.querySelector(".car-badge"), t = c.querySelector(".car-rail");
+    const prende = (v, max) => Math.max(0, Math.min(v, Math.max(0, max)));
+    if (b) b.style.transform = "translateY(" + prende(jan.topo - r.top, r.height - b.offsetHeight) + "px)";
+    if (t) t.style.transform = "translateY(" + prende(jan.topo + jan.alto / 2 - r.top - (b ? b.offsetHeight : 0), r.height - (b ? b.offsetHeight : 0) - 60) + "px)";
+  };
+  new ResizeObserver(() => { mede(); gruda(); }).observe(document.body);
+  window.addEventListener("load", mede); mede();
+  window.addEventListener("message", (e) => {
+    if (e.origin !== HUB_ORIGEM || e.source !== window.parent || !e.data) return;
+    if (e.data.fiskHub === "janela") {
+      jan = { topo: +e.data.topo || 0, alto: +e.data.alto || 0 };
+      raiz.style.setProperty("--jan-topo", jan.topo + "px"); raiz.style.setProperty("--jan-alto", jan.alto + "px");
+      gruda();
+    } else if (e.data.fiskHub === "tema") document.body.classList.toggle("theme-dark", !!e.data.escuro);
+  });
+  /* o navegador não deixa um iframe de outro site rolar a página de fora: quem rola é o Hub */
+  Element.prototype.scrollIntoView = function (o) {
+    /* dois quadros depois, com a altura nova já avisada: antes disso a página do Hub ainda é curta e a rolagem para no meio */
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      mede(); const r = this.getBoundingClientRect();
+      avisaHub({ fiskCm: "rola", y: r.top, h: r.height, meio: !!(o && o.block === "center") });
+    }));
+  };
+})();
 /* a prévia do modelo tema: os slides de verdade, com os cliques e o jogo, numa janela por cima */
 const HUB_BASE = "https://pedro-fisk.github.io/fisk-hub/";
 function abrirPreviaTema(lesson) {
@@ -361,7 +405,7 @@ function abrirPreviaTema(lesson) {
   fundo.style.cssText = "position:fixed;inset:0;z-index:9999;background:#0b0e14;display:flex;flex-direction:column";
   fundo.innerHTML = '<div style="flex:1;position:relative" class="pv-palco"></div><div style="height:60px;display:flex;align-items:center;gap:10px;padding:0 16px;background:#111827;color:#fff;font:700 15px system-ui"><button type="button" class="pv-ant">◀</button><button type="button" class="pv-prox">▶</button><span class="pv-n" style="margin-left:8px;opacity:.8"></span><button type="button" class="pv-fecha" style="margin-left:auto">✕ Fechar a prévia</button></div>';
   fundo.querySelectorAll("button").forEach((b) => { b.style.cssText = "font:700 15px system-ui;color:#fff;background:#1f2937;border:1px solid #374151;border-radius:10px;padding:8px 14px;cursor:pointer;" + (b.classList.contains("pv-fecha") ? "margin-left:auto" : ""); });
-  document.body.appendChild(fundo);
+  document.body.appendChild(fundo); avisaHub({ fiskCm: "cheia", sim: true });
   const palco = fundo.querySelector(".pv-palco");
   const dados = Object.assign({}, lesson, { coverLevel: lesson.coverLevel, perfil: lesson.ageLabel || "" });
   const deck = window.FiskTema.montar(dados, lesson.design || {}, { base: HUB_BASE });
@@ -370,7 +414,7 @@ function abrirPreviaTema(lesson) {
   const prox = () => { const s = deck.slides[i]; if (etapa < s.etapas) etapa++; else if (i < deck.slides.length - 1) { i++; etapa = 0; } mostra(); };
   const ant = () => { if (etapa > 0) etapa--; else if (i > 0) { i--; etapa = deck.slides[i].etapas; } mostra(); };
   const tecla = (e) => { if (/ArrowRight|ArrowDown|PageDown| /.test(e.key)) { e.preventDefault(); prox(); } else if (/ArrowLeft|ArrowUp|PageUp/.test(e.key)) { e.preventDefault(); ant(); } else if (e.key === "Escape") fecha(); };
-  const fecha = () => { document.removeEventListener("keydown", tecla); window.removeEventListener("resize", mostra); fundo.remove(); };
+  const fecha = () => { document.removeEventListener("keydown", tecla); window.removeEventListener("resize", mostra); fundo.remove(); avisaHub({ fiskCm: "cheia", sim: false }); };
   palco.addEventListener("click", (e) => { if (e.target.closest("[data-carta],.ft-op")) return; prox(); });
   fundo.querySelector(".pv-prox").onclick = prox; fundo.querySelector(".pv-ant").onclick = ant; fundo.querySelector(".pv-fecha").onclick = fecha;
   document.addEventListener("keydown", tecla); window.addEventListener("resize", mostra);
