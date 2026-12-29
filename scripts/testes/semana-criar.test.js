@@ -29,7 +29,7 @@ const espera = (ms) => new Promise((r) => setTimeout(r, ms));
   const pedidos = { gerar: [], publicar: [], hub: [], previa: 0 };
   try {
     const pg = await nav.newPage();
-    pg.on("dialog", (d) => d.dismiss());
+    pg.on("dialog", (d) => d.type() === "beforeunload" ? d.accept() : d.dismiss());
     await pg.setRequestInterception(true);
     pg.on("request", (q) => {
       const u = q.url(), metodo = q.method();
@@ -64,6 +64,8 @@ const espera = (ms) => new Promise((r) => setTimeout(r, ms));
         return q.respond({ status: 200, contentType: "text/html; charset=utf-8", body: '<!DOCTYPE html><html><body style="margin:0"><iframe id="f" src="' + src + '" style="width:1280px;height:900px;border:0"></iframe>' +
           '<script>window.__msgs=[];addEventListener("message",function(e){window.__msgs.push({origem:e.origin,dados:e.data});});</script></body></html>' });
       }
+      if (u === HUB + "/__teste-hub.html") return q.respond({ status: 200, contentType: "text/html; charset=utf-8", body: '<!DOCTYPE html><html><body style="margin:0"><iframe id="f" src="' + CM + '/novo.html?hub=1&lingua=en&nivel=basic&faixa=adults#proftok=tok-teste" style="width:1280px;height:900px;border:0"></iframe>' +
+        '<script>window.__msgs=[];addEventListener("message",function(e){window.__msgs.push({origem:e.origin,dados:e.data});});</script></body></html>' });
       return q.continue();
     });
     await pg.setViewport({ width: 1300, height: 920 });
@@ -120,6 +122,23 @@ const espera = (ms) => new Promise((r) => setTimeout(r, ms));
     t("o Hub recebe o aviso do CM, da origem certa, com o id salvo", !!m && m.origem === CM && m.dados.id === "cmjsonnovo123" && m.dados.semana === SEMANA, JSON.stringify(msgs));
     const rot = await fr.evaluate(() => { const b = [...document.querySelectorAll("button")].find((x) => /Salvo!/.test(x.textContent)); return b ? b.textContent : ""; });
     t("o botão diz que já está na Conversação desta semana", /Conversação desta semana/.test(rot), rot);
+    /* 5. a aba Conversation Maker do Hub (?hub=1, 29/12/2026): cara nova para o professor, com crédito e sem semana */
+    pedidos.publicar.length = 0;
+    await pg.goto(HUB + "/__teste-hub.html", { waitUntil: "networkidle2" });
+    await espera(2500);
+    const fh = pg.frames().find((f) => f.url().startsWith(CM));
+    t("aba do Hub: o professor fica na cara nova", !!fh && /novo\.html\?hub=1/.test(fh.url()), fh && fh.url());
+    const th = await fh.evaluate(() => ({ faixa: !document.getElementById("semanaFaixa").classList.contains("is-hidden"), modelo: window.__cmModelo(), moeda: getComputedStyle(document.getElementById("creditosPill")).display !== "none",
+      volta: getComputedStyle(document.querySelector(".back-link")).display === "none", celula: !!document.querySelector('.matrix-cell.is-active[data-level="basic"][data-age="adults"]'), claude: document.getElementById("abrirClaudeBtn").classList.contains("is-hidden") }));
+    t("aba do Hub: modelo do portal, turma marcada, sem a faixa da semana, com o saldo de créditos", !th.faixa && th.modelo === "tema" && th.moeda && th.volta && th.celula && th.claude, JSON.stringify(th));
+    await fh.evaluate(() => { document.getElementById("topic").value = "Free time"; }); await fh.click("#generateBtn"); await espera(1500);
+    t("aba do Hub: sem saldo não gera (o crédito vale como sempre)", pedidos.gerar.length === 1, pedidos.gerar.length);
+    await fh.evaluate((j) => window.__cmAbrirClaude(j), aula); await espera(800);
+    await fh.evaluate(() => { const b = [...document.querySelectorAll("button")].find((x) => /Salvar no portal/.test(x.textContent)); if (b) b.click(); });
+    for (let i = 0; i < 90 && !pedidos.publicar.length; i++) await espera(1000);
+    await espera(1500);
+    t("aba do Hub: salvar vai para Minhas conversações, sem semana", pedidos.publicar.length === 1 && !pedidos.publicar[0].semana, JSON.stringify(Object.keys(pedidos.publicar[0] || {})));
+    t("aba do Hub: o Hub recebe o aviso", (await pg.evaluate(() => window.__msgs)).some((x) => x.dados && x.dados.fiskCm === "salvo" && x.dados.id === "cmjsonnovo123"));
     t("nenhuma chamada de IA de verdade: só dublês", pedidos.gerar.length === 1);
   } finally { await nav.close(); }
   console.log("\n" + ok + " ok, " + falhas + " falha(s)");

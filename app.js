@@ -115,6 +115,11 @@ const CARA_NOVA = !!document.getElementById("previaSlide");   /* novo.html (dire
    atividade na semana (cmPublicar com `semana`) e avisa o Hub, que mostra a atividade na hora. */
 const QS = new URLSearchParams(location.search);
 const SEMANA = /^[\w-]{10,}$/.test(QS.get("semana") || "") ? QS.get("semana") : "";
+/* A ABA DO HUB (Pedro, 29/12/2026): o Conversation Maker ganhou uma aba própria na Conversação, sempre visível. Ela abre com
+   ?hub=1: a cara nova e o "Salvar no portal" valem para qualquer professor, como na semana de criar, mas gerar gasta
+   crédito e pede a confirmação de sempre, e a atividade vai para Minhas conversações, sem semana. */
+const DOHUB = !SEMANA && QS.get("hub") === "1";
+const NOPORTAL = !!SEMANA || DOHUB;
 const EMBUTIDO = (() => { try { return window.parent !== window; } catch (e) { return true; } })();
 const HUB_ORIGEM = "https://pedro-fisk.github.io";
 let profSession = null; // { token, name }
@@ -132,7 +137,7 @@ else localStorage.removeItem("cm-prof-session");
 updateAuthUI();
 /* a cara nova é só da direção: a sessão decide a página (o login e a conferência do profCheck passam por aqui) */
 /* na semana de criar (SEMANA) a cara nova é de todos: só o index.html manda para ela, nunca o contrário */
-if (session && session.token && (SEMANA ? !CARA_NOVA : !!session.direcao !== CARA_NOVA)) { location.replace((SEMANA || session.direcao ? "novo.html" : "./") + location.search + location.hash); return; }
+if (session && session.token && (NOPORTAL ? !CARA_NOVA : !!session.direcao !== CARA_NOVA)) { location.replace((NOPORTAL || session.direcao ? "novo.html" : "./") + location.search + location.hash); return; }
 try { ajustaModelo(); } catch (e) {}   /* na primeira chamada o painel ainda não existe: o ajustaModelo() do fim corrige */
 }
 
@@ -309,7 +314,7 @@ function ajustaModelo() {
   if (typeof previaAtualiza === "function") previaAtualiza();
 }
 function modeloAtual() {
-  if (!ehDirecao()) return SEMANA ? "tema" : "classico";   /* na semana de criar é sempre o do portal */ const b = modeloChoices && modeloChoices.querySelector(".choice.is-active"); return b ? b.getAttribute("data-value") : "tema"; }
+  if (!ehDirecao()) return NOPORTAL ? "tema" : "classico";   /* na semana de criar é sempre o do portal */ const b = modeloChoices && modeloChoices.querySelector(".choice.is-active"); return b ? b.getAttribute("data-value") : "tema"; }
 if (modeloChoices) {
   modeloChoices.addEventListener("click", (e) => {
     const b = e.target.closest(".choice"); if (!b) return;
@@ -322,18 +327,18 @@ ajustaModelo();
 /* a semana de criar: faixa no topo, o botão do Claude só para a direção, o "← Hub" volta à Conversação, e a turma
    do Hub já marcada na tabela (idioma, nível e faixa) */
 (function semanaDeCriar() {
-  if (!SEMANA) return;
-  document.body.classList.add("modo-semana");
+  if (!NOPORTAL) return;
+  if (SEMANA) document.body.classList.add("modo-semana");
   if (EMBUTIDO) document.body.classList.add("embutido");
   const faixa = document.getElementById("semanaFaixa");
-  if (faixa) {
+  if (faixa && SEMANA) {
     const nome = (QS.get("semnome") || "").slice(0, 90);
     faixa.innerHTML = "<b>📅 Atividade da semana" + (nome ? ": " + nome.replace(/[&<>"]/g, "") : "") + "</b>" +
       "<span>Crie a conversação da sua turma. Quando gostar, clique em 💾 Salvar no portal: ela aparece na Conversação desta semana e em Minhas conversações. Nesta semana, gerar não gasta crédito.</span>";
     faixa.classList.remove("is-hidden");
   }
   const volta = document.querySelector(".back-link");
-  if (volta) { volta.href = "https://pedro-fisk.github.io/fisk-hub/conversacao.html?semana=" + encodeURIComponent(SEMANA); volta.innerHTML = "&larr; Conversação"; }
+  if (volta) { volta.href = "https://pedro-fisk.github.io/fisk-hub/conversacao.html" + (SEMANA ? "?semana=" + encodeURIComponent(SEMANA) : ""); volta.innerHTML = "&larr; Conversação"; }
   const claude = document.getElementById("abrirClaudeBtn");
   const soDirecao = () => { if (claude) claude.classList.toggle("is-hidden", !ehDirecao()); };
   soDirecao(); setInterval(soDirecao, 2000);   /* o profCheck chega depois: a direção ganha o botão quando ele responde */
@@ -417,7 +422,7 @@ async function mostrarNoPortal(lesson, btn) {
         idioma: lesson.language, semana: SEMANA || undefined, dados: JSON.stringify({ versao: 1, lesson: lesson, design: lesson.design || null, vozes: vozes ? { voz: vozes.voz, a: vozes.a } : null }), pdf: btoa(b64) }) }).then((x) => x.json());
     if (!r || !r.ok) throw new Error((r && (r.error || r.erro)) || "o portal não respondeu");
     btn.textContent = SEMANA ? "✓ Salvo! Já está na Conversação desta semana e em Minhas conversações" : "✓ Salvo no portal: Hub › Conversação › Minhas conversações";
-    if (SEMANA && EMBUTIDO) { try { window.parent.postMessage({ fiskCm: "salvo", id: r.id, semana: SEMANA, nome: r.nome || "" }, HUB_ORIGEM); } catch (e) {} }
+    if (NOPORTAL && EMBUTIDO) { try { window.parent.postMessage({ fiskCm: "salvo", id: r.id, semana: SEMANA, nome: r.nome || "" }, HUB_ORIGEM); } catch (e) {} }
     /* sem as vozes a atividade abre igual; os 🔊 que faltarem mostram o texto para o professor ler */
     if (!vozes || vozes.faltam) alert("A atividade foi salva, mas " + (vozes ? vozes.faltam + " voz(es) não foram gravadas" : "as vozes não foram gravadas") + ". Salve de novo para tentar outra vez.");
   } catch (err) {
