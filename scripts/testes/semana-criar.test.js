@@ -66,6 +66,8 @@ const espera = (ms) => new Promise((r) => setTimeout(r, ms));
       }
       if (u === HUB + "/__teste-hub.html") return q.respond({ status: 200, contentType: "text/html; charset=utf-8", body: '<!DOCTYPE html><html><body style="margin:0"><iframe id="f" src="' + CM + '/novo.html?hub=1&lingua=en&nivel=basic&faixa=adults#proftok=tok-teste" style="width:1280px;height:900px;border:0"></iframe>' +
         '<script>window.__msgs=[];addEventListener("message",function(e){window.__msgs.push({origem:e.origin,dados:e.data});});</script></body></html>' });
+      if (u === HUB + "/__teste-painel.html") return q.respond({ status: 200, contentType: "text/html; charset=utf-8", body: '<!DOCTYPE html><html><body style="margin:0"><script>window.__msgs=[];addEventListener("message",function(e){window.__msgs.push({origem:e.origin,dados:e.data});});</script>' +
+        '<iframe id="f" src="' + CM + '/novo.html?hub=1&painel=1&lingua=en&nivel=basic&faixa=adults#proftok=tok-teste" style="width:1280px;height:3000px;border:0"></iframe></body></html>' });
       return q.continue();
     });
     await pg.setViewport({ width: 1300, height: 920 });
@@ -139,6 +141,23 @@ const espera = (ms) => new Promise((r) => setTimeout(r, ms));
     await espera(1500);
     t("aba do Hub: salvar vai para Minhas conversações, sem semana", pedidos.publicar.length === 1 && !pedidos.publicar[0].semana, JSON.stringify(Object.keys(pedidos.publicar[0] || {})));
     t("aba do Hub: o Hub recebe o aviso", (await pg.evaluate(() => window.__msgs)).some((x) => x.dados && x.dados.fiskCm === "salvo" && x.dados.id === "cmjsonnovo123"));
+    /* 6. a ferramenta DENTRO da aba (&painel=1): altura do conteúdo, avisos no pedaço visível, rolagem e tela cheia pelo Hub */
+    await pg.goto(HUB + "/__teste-painel.html", { waitUntil: "networkidle2" });
+    await espera(2500);
+    const fp = pg.frames().find((f) => f.url().startsWith(CM));
+    const msg = (k) => pg.evaluate((k) => window.__msgs.map((x) => x.dados).filter((d) => d && d.fiskCm === k), k);
+    const alturas = await msg("altura");
+    t("painel: avisa a altura do conteúdo", alturas.length > 0 && alturas[alturas.length - 1].h > 900, JSON.stringify(alturas));
+    t("painel: sem o topo e o rodapé, com os créditos", await fp.evaluate(() => { const o = (q) => getComputedStyle(document.querySelector(q)).display === "none"; return o(".hero-acoes") && o("footer") && !o("#creditosCard"); }));
+    await pg.evaluate(() => { const w = document.getElementById("f").contentWindow; w.postMessage({ fiskHub: "janela", topo: 700, alto: 500 }, "*"); w.postMessage({ fiskHub: "tema", escuro: true }, "*"); });
+    await espera(300);
+    const av = await fp.evaluate(() => { const m = document.getElementById("confirmClear"); m.classList.add("open"); const r = m.getBoundingClientRect(); m.classList.remove("open"); return [r.top, r.height, document.body.classList.contains("theme-dark")]; });
+    t("painel: o aviso abre no pedaço visível, e o tema é o do Hub", av[0] === 700 && av[1] === 500 && av[2], JSON.stringify(av));
+    await fp.evaluate((j) => window.__cmAbrirClaude(j), aula); await espera(800);
+    t("painel: pede ao Hub para rolar até o resultado", (await msg("rola")).some((d) => d.y > 900), JSON.stringify(await msg("rola")));
+    await fp.evaluate(() => [...document.querySelectorAll("#results button")].find((x) => /Ver (os )?slides/i.test(x.textContent)).click()); await espera(500);
+    await fp.evaluate(() => document.querySelector(".pv-fecha").click()); await espera(200);
+    t("painel: a prévia dos slides pede e devolve a tela cheia", JSON.stringify((await msg("cheia")).map((d) => d.sim)) === "[true,false]", JSON.stringify(await msg("cheia")));
     t("nenhuma chamada de IA de verdade: só dublês", pedidos.gerar.length === 1);
   } finally { await nav.close(); }
   console.log("\n" + ok + " ok, " + falhas + " falha(s)");
